@@ -1,91 +1,52 @@
-module.exports = {
-	// ##########################
-	// #### Define Feedbacks ####
-	// ##########################
-	setFeedbacks: function () {
-		let self = this;
-		let feedbacks = {};
+import { combineRgb } from '@companion-module/base'
+import { RecordingMode } from './central-unit.js'
+import { micOption, serialOf } from './mics.js'
 
-		const foregroundColor = self.rgb(255, 255, 255) // White
-		const backgroundColorRed = self.rgb(255, 0, 0) // Red
-		const backgroundColorGreen = self.rgb(0, 255, 0) // Green
-		const backgroundColorOrange = self.rgb(255, 102, 0) // Orange
+const DEFAULT_STYLE = { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) }
 
-		feedbacks.micStatus = {
+/** @param {string[]} mics serial numbers */
+export function getFeedbacks(instance, mics) {
+	return {
+		micStatus: {
 			type: 'boolean',
-			label: 'Show Mic Status On Button',
-			description: 'Indicate if Mic is in X Status',
-			style: {
-				color: foregroundColor,
-				bgcolor: backgroundColorRed,
-			},
+			name: 'Show Mic Status On Button',
+			description: 'True while the microphone has the chosen status',
+			defaultStyle: DEFAULT_STYLE,
 			options: [
+				micOption(mics),
 				{
 					type: 'dropdown',
-					label: 'Serial Number',
-					id: 'serial',
-					default: self.DATA[0].id,
-					choices: self.DATA
+					id: 'status',
+					label: 'Status',
+					default: 0,
+					choices: [
+						{ id: 0, label: 'Off' },
+						{ id: 1, label: 'On' },
+						{ id: 2, label: 'Pending' },
+					],
 				},
-				{
-					type: 'dropdown',
-					label: 'Indicate in X Status',
-					id: 'status',
-					default: 0,
-					choices: [
-						{ id: 0, label: 'Off'},
-						{ id: 1, label: 'On'},
-						{ id: 2, label: 'Pending'}
-					]
-				}
 			],
-			callback: function (feedback, bank) {
-				let opt = feedback.options;
-
-				let micObj = self.DATA.find((obj) => obj.id == opt.serial);
-
-				if (micObj && micObj.id !== -1) {
-					if (micObj.stat.toString() == opt.status.toString()) {
-						return true;
-					}
-				}
-
-				return false
-			}
-		}
-
-		feedbacks.recStatus = {
+			callback: ({ options }) => instance.device?.mics.get(serialOf(options)) === Number(options.status),
+		},
+		recStatus: {
 			type: 'boolean',
-			label: 'Show Recording Status On Button',
-			description: 'Indicate if Recording is in X Status',
-			style: {
-				color: foregroundColor,
-				bgcolor: backgroundColorRed,
-			},
+			name: 'Show Recording Status On Button',
+			description: 'True while the recording has the chosen status',
+			defaultStyle: DEFAULT_STYLE,
 			options: [
 				{
 					type: 'dropdown',
-					label: 'Indicate in X Status',
 					id: 'status',
-					default: 0,
+					label: 'Status',
+					default: RecordingMode.Record,
 					choices: [
-						{ id: 1, label: 'Stopped'},
-						{ id: 2, label: 'Recording'},
-						{ id: 3, label: 'Paused'}
-					]
-				}
+						{ id: RecordingMode.Stop, label: 'Stopped' },
+						{ id: RecordingMode.Record, label: 'Recording' },
+						{ id: RecordingMode.Pause, label: 'Paused' },
+					],
+				},
 			],
-			callback: function (feedback, bank) {
-				let opt = feedback.options;
-
-				if (self.SYSTEM.recstat.toString() == opt.status.toString()) {
-					return true;
-				}
-
-				return false
-			}
-		}
-
-		return feedbacks
+			callback: ({ options }) => Number(instance.device?.state.recstat) === Number(options.status),
+		},
 	}
 }
