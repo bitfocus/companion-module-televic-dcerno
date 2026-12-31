@@ -1,138 +1,71 @@
-module.exports = {
-	setPresets: function () {
-		let self = this;
-		let presets = [];
+import { combineRgb } from '@companion-module/base'
+import { MicStatus, RecordingMode } from './central-unit.js'
 
-		const foregroundColor = self.rgb(255, 255, 255) // White
-		const foregroundColorBlack = self.rgb(0, 0, 0) // Black
-		const backgroundColorRed = self.rgb(255, 0, 0) // Red
-		const backgroundColorGreen = self.rgb(0, 255, 0) // Green
-		const backgroundColorBlue = self.rgb(0, 0, 255) // Blue
-		const backgroundColorWhite = self.rgb(255, 255, 255) // White
+const WHITE = combineRgb(255, 255, 255)
+const RED = combineRgb(255, 0, 0)
+const GREEN = combineRgb(0, 255, 0)
+const BLUE = combineRgb(0, 0, 255)
 
-		if (self.DATA.length > 0 && self.DATA[0].id != -1) {
-			if (self.config.verbose) {
-				self.log('info', 'Loading Presets for ' + self.DATA.length + ' mics.');
-			}
-			
-			for (let i = 0; i < self.DATA.length; i++) {
-				let uid = self.DATA[i].id;
-
-				presets.push({
-					category: 'Mics',
-					label: uid + ' State',
-					bank: {
-						style: 'text',
-						text: uid + '\\n' + '$(d-cerno:micstatus_' + uid + ')',
-						size: '18',
-						color: '16777215',
-						bgcolor: self.rgb(0, 0, 0)
-					},
-					actions: [
-						{
-							action: 'setStatus',
-							options: {
-								serial: uid,
-								status: 3
-							}
-						}
-					],
-					feedbacks: [
-						{
-							type: 'micStatus',
-							options: {
-								serial: uid,
-								status: 1,
-							},
-							style: {
-								color: foregroundColor,
-								bgcolor: backgroundColorRed
-							}
-						},
-						{
-							type: 'micStatus',
-							options: {
-								serial: uid,
-								status: 2,
-							},
-							style: {
-								color: foregroundColor,
-								bgcolor: backgroundColorGreen
-							}
-						},
-						{
-							type: 'micStatus',
-							options: {
-								serial: uid,
-								status: 0,
-							},
-							style: {
-								color: foregroundColor,
-								bgcolor: backgroundColorBlue
-							}
-						}
-					]
-				});
-			}
-		}
-		else {
-			if (self.config.verbose) {
-				self.log('info', 'No presets loaded because no mics have been loaded yet.');
-			}
-		}
-
-		presets.push({
-			category: 'Recording',
-			label: 'Recording State',
-			bank: {
-				style: 'text',
-				text: '$(d-cerno:recstat)',
-				size: '18',
-				color: '16777215',
-				bgcolor: self.rgb(0, 0, 0)
-			},
-			actions: [
-				{
-					action: 'recordingMode',
-					options: {
-						status: 2
-					}
-				}
+/**
+ * @param {string} label of the connection, for its variables
+ * @param {string[]} mics serial numbers
+ */
+export function getPresets(label, mics) {
+	const preset = (name, text, actionId, options, feedbacks) => ({
+		type: 'simple',
+		name,
+		style: { text, size: 18, color: WHITE, bgcolor: 0 },
+		steps: [{ down: [{ actionId, options }], up: [] }],
+		feedbacks: feedbacks.map(([feedbackId, options, bgcolor]) => ({
+			feedbackId,
+			options,
+			style: { color: WHITE, bgcolor },
+		})),
+	})
+	const serial = { isExpression: true, value: '$(local:serial)' }
+	const presets = {
+		recording: preset(
+			'Start recording, and show the recording state',
+			`$(${label}:recstat)`,
+			'recordingMode',
+			{ mode: RecordingMode.Record },
+			[
+				['recStatus', { status: RecordingMode.Stop }, RED],
+				['recStatus', { status: RecordingMode.Record }, GREEN],
+				['recStatus', { status: RecordingMode.Pause }, BLUE],
 			],
-			feedbacks: [
-				{
-					type: 'recStatus',
-					options: {
-						status: 1,
-					},
-					style: {
-						color: foregroundColor,
-						bgcolor: backgroundColorRed
-					}
-				},
-				{
-					type: 'recStatus',
-					options: {
-						status: 2,
-					},
-					style: {
-						color: foregroundColor,
-						bgcolor: backgroundColorGreen
-					}
-				},
-				{
-					type: 'recStatus',
-					options: {
-						status: 3,
-					},
-					style: {
-						color: foregroundColor,
-						bgcolor: backgroundColorBlue
-					}
-				}
-			]
-		});
-	
-		return presets;
+		),
 	}
+	const structure = [{ id: 'recording', name: 'Recording', definitions: ['recording'] }]
+	if (mics.length) {
+		presets.mic = {
+			...preset(
+				'Toggle a microphone, and show its status',
+				`$(local:serial)\\n$(${label}:micstatus_$(local:serial))`,
+				'setStatus',
+				{ serial, status: MicStatus.Toggle },
+				[
+					['micStatus', { serial, status: MicStatus.On }, RED],
+					['micStatus', { serial, status: MicStatus.Request }, GREEN],
+					['micStatus', { serial, status: MicStatus.Off }, BLUE],
+				],
+			),
+			localVariables: [{ variableType: 'simple', variableName: 'serial', startupValue: mics[0] }],
+		}
+		structure.unshift({
+			id: 'mics',
+			name: 'Mics',
+			definitions: [
+				{
+					id: 'mics',
+					name: 'Toggle a microphone',
+					type: 'template',
+					presetId: 'mic',
+					templateVariableName: 'serial',
+					templateValues: mics.map((mic) => ({ name: `Microphone ${mic}`, value: mic })),
+				},
+			],
+		})
+	}
+	return { structure, presets }
 }
